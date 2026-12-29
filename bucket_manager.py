@@ -51,6 +51,30 @@ from utils import parse_iso_datetime, days_since_iso, coerce_bool
 logger = logging.getLogger("ombre_brain.bucket")
 
 
+MAX_MEMORY_TAGS = 15
+
+
+def limit_memory_tags(*groups) -> list[str]:
+    """按传入顺序去重，给导入状态预留位置，总数不超过 15。"""
+    visible, internal, seen = [], [], set()
+    for group in groups:
+        if isinstance(group, str):
+            group = re.split(r"[,，]", group)
+        if not isinstance(group, (list, tuple)):
+            continue
+        for item in group:
+            if not isinstance(item, str):
+                continue
+            tag = item.strip()
+            if not tag or tag in seen:
+                continue
+            seen.add(tag)
+            (internal if tag.startswith("__") else visible).append(tag)
+    if len(internal) > MAX_MEMORY_TAGS:
+        raise ValueError("内部状态标记超限，停止写入以免丢失状态")
+    return visible[:MAX_MEMORY_TAGS - len(internal)] + internal
+
+
 class BucketManager:
     """
     Memory bucket manager — entry point for all bucket CRUD operations.
@@ -685,7 +709,7 @@ class BucketManager:
         bucket_id = generate_bucket_id()
         bucket_name = sanitize_name(name) if name else bucket_id
         domain = domain or ["未分类"]
-        tags = tags or []
+        tags = limit_memory_tags(tags)
         linked_content = content  # wikilink injection disabled; LLM adds [[]] via prompt
 
         # --- Protected 桶:importance 锁 10(highlight 单独不锁) ---
@@ -882,7 +906,7 @@ class BucketManager:
         if "content" in kwargs:
             post.content = kwargs["content"]  # wikilink injection disabled; LLM adds [[]] via prompt
         if "tags" in kwargs:
-            post["tags"] = kwargs["tags"]
+            post["tags"] = limit_memory_tags(kwargs["tags"])
         if "importance" in kwargs:
             post["importance"] = max(1, min(10, int(kwargs["importance"])))
         if "domain" in kwargs:

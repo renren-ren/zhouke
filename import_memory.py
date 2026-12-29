@@ -25,6 +25,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+from bucket_manager import limit_memory_tags
 from utils import count_tokens_approx, now_iso, clean_llm_json, atomic_write_text
 
 logger = logging.getLogger("ombre_brain.import")
@@ -1038,7 +1039,7 @@ class ImportEngine:
                     await self.bucket_mgr.update(
                         bucket["id"],
                         content=merged,
-                        tags=list(set((bucket["metadata"].get("tags") or []) + tags)),
+                        tags=limit_memory_tags(tags, bucket["metadata"].get("tags")),
                         importance=max(bucket["metadata"].get("importance") or 5, importance),
                         domain=list(set((bucket["metadata"].get("domain") or []) + domain)),
                         valence=round((old_v + valence) / 2, 2),

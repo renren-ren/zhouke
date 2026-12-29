@@ -45,7 +45,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from mcp.server.fastmcp import FastMCP
 
-from bucket_manager import BucketManager
+from bucket_manager import BucketManager, MAX_MEMORY_TAGS, limit_memory_tags
 from dehydrator import Dehydrator
 from decay_engine import DecayEngine
 from embedding_engine import EmbeddingEngine
@@ -294,7 +294,7 @@ async def _merge_or_create(
                 merged_arousal = round((old_a + arousal) / 2, 2) if 0 <= arousal <= 1 else old_a
                 update_kwargs = dict(
                     content=merged,
-                    tags=list(set((bucket["metadata"].get("tags") or []) + tags)),
+                    tags=limit_memory_tags(tags, bucket["metadata"].get("tags")),
                     importance=max(bucket["metadata"].get("importance") or 5, importance),
                     domain=list(set((bucket["metadata"].get("domain") or []) + domain)),
                     valence=merged_valence,
@@ -781,7 +781,7 @@ async def hold(
     auto_tags = _raw_tags if isinstance(_raw_tags, list) else []
     suggested_name = analysis.get("suggested_name", "")
 
-    all_tags = list(dict.fromkeys(auto_tags + extra_tags))
+    all_tags = limit_memory_tags(extra_tags, auto_tags)
 
     # --- Pinned buckets bypass merge and are created directly in permanent dir ---
     # --- 钉选桶跳过合并，直接新建到 permanent 目录 ---
@@ -1900,6 +1900,7 @@ async def api_config_strategy_get(request):
         "merge_threshold": int(config.get("merge_threshold", 75)),
         "max_recall": int(config.get("matching", {}).get("max_results", 5)),
         "auto_merge": bool(config.get("auto_merge", True)),
+        "max_memory_tags": MAX_MEMORY_TAGS,
     })
 
 
@@ -2463,7 +2464,7 @@ def _build_merge_meta(a_meta: dict, b_meta: dict) -> dict:
     b_v = float(b_meta.get("valence", 0.5))
     b_a = float(b_meta.get("arousal", 0.3))
     return {
-        "tags": list(dict.fromkeys(b_tags + a_tags)),  # 保留 B 顺序,A 的新 tag 追加
+        "tags": limit_memory_tags(b_tags, a_tags),  # 预览和落盘使用同一上限
         "domain": list(dict.fromkeys(b_domain + a_domain)),
         "importance": max(a_imp, b_imp),
         "valence": round((a_v + b_v) / 2, 2),
